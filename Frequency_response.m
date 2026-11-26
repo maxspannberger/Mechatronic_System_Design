@@ -3,11 +3,11 @@ clc
 
 signal = load("MSD2026_Signals_for_CLSysID.mat");   % struct with fields e, r, u, y
 
-Ts = 1e-4;
+Ts = 3e-4;
 Fs = 1/Ts;
 f1=logspace(0,3,1001);
 f2=logspace(0,3,1001);
-LW=round(length(signal.r)/3);
+LW=round(length(signal.r)/2);
 Window=rectwin(LW);
 
 [H1,F1]=tfestimate(signal.r,signal.e,Window,[],f1,Fs);
