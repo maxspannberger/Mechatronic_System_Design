@@ -7,6 +7,7 @@ signals = load(dataFile);
 
 Ts = 30e-6;
 Fs = 1/Ts;
+fprintf('Nyquist frequency: %.2f kHz\n', Fs/2000);
 r = signals.r(:);
 outputs = [signals.e(:), signals.u(:), signals.y(:)];
 N = numel(r);
