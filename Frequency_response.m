@@ -1,36 +1,68 @@
 clear
 clc
 
-signal = load("MSD2026_Signals_for_CLSysID.mat");   % struct with fields e, r, u, y
+scriptDir = fileparts(mfilename('fullpath'));
+dataFile = fullfile(scriptDir, "MSD2026_Signals_for_CLSysID.mat");
+signals = load(dataFile);
+if ~isfile(dataFile)
+    dataFile = fullfile(getenv("USERPROFILE"), "Downloads", dataFile);
+end
+signals = load(dataFile);
 
-Ts = 3e-4;
+Ts = 30e-6;
 Fs = 1/Ts;
-f1=logspace(0,3,1001);
-f2=logspace(0,3,1001);
-LW=round(length(signal.r)/2);
-Window=rectwin(LW);
+r = signals.r(:);
+outputs = [signals.e(:), signals.u(:), signals.y(:)];
+N = numel(r);
+f = logspace(0, 4, 1601).'; % 1 Hz to 10 kHz, below Nyquist
+lengths = [round(N/2), round(N/8)];
+names = ["r to e", "r to u", "r to y"];
+H = complex(zeros(numel(f), 3, 2));
+C = zeros(size(H));
 
-[H1,F1]=tfestimate(signal.r,signal.e,Window,[],f1,Fs);
+for k = 1:2
+    L = lengths(k);
+    overlap = floor(L/2);
+    window = rectwin(L);
+    segments = 1 + floor((N-L)/(L-overlap));
+    fprintf('L=%d, overlap=%d, segments=%d, Fs/L=%.3f Hz\n', ...
+        L, overlap, segments, Fs/L);
+    for j = 1:3
+        [H(:,j,k), F] = tfestimate(r, outputs(:,j), window, overlap, f, Fs);
+        C(:,j,k) = mscohere(r, outputs(:,j), window, overlap, f, Fs);
+    end
+end
 
-figure(1);
-subplot(3,1,1);semilogx(f1,20*log10(abs(H1)));grid on;
-ylabel('G(dB)');
-subplot(3,1,2);semilogx(f1,rad2deg(angle(H1)));grid on;
-ylabel('\angleG(deg)');
-
-
-[H2,F2]=tfestimate(signal.r,signal.u,Window,[],f2,Fs);
-
-figure(2);
-subplot(3,1,1);semilogx(f2,20*log10(abs(H2)));grid on;
-ylabel('G(dB)');
-subplot(3,1,2);semilogx(f2,rad2deg(angle(H2)));grid on;
-ylabel('\angleG(deg)');
-
-[H3,F3]=tfestimate(signal.r,signal.y,Window,[],f1,Fs);
-
-figure(3);
-subplot(3,1,1);semilogx(f1,20*log10(abs(H3)));grid on;
-ylabel('G(dB)');
-subplot(3,1,2);semilogx(f1,rad2deg(angle(H3)));grid on;
-ylabel('\angleG(deg)');
+figure('Name', 'Question 1.3 window comparison', 'Color', 'w', 'Position', [100 100 1200 750]);
+tiledlayout(3, 3, 'TileSpacing', 'compact');
+for row = 1:3
+    for j = 1:3
+        nexttile
+        response = reshape(H(:,j,:), [], 2);
+        switch row
+            case 1
+                values = 20*log10(abs(response));
+                label = 'Magnitude (dB)';
+            case 2
+                values = rad2deg(angle(response));
+                label = 'Phase (deg)';
+            case 3
+                values = reshape(C(:,j,:), [], 2);
+                label = 'Coherence';
+        end
+        semilogx(F, values, 'LineWidth', 1);
+        set(gca, 'FontSize', 10)
+        grid on
+        xlim([f(1), f(end)])
+        ylabel(label)
+        if row == 1
+            title(names(j))
+        elseif row == 3
+            ylim([0, 1])
+            xlabel('Frequency (Hz)')
+        end
+        if row == 1 && j == 1
+            legend(compose("L = %d", lengths), 'Location', 'best')
+        end
+    end
+end
