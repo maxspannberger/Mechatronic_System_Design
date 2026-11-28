@@ -29,6 +29,20 @@ for k = 1:2
     end
 end
 
+targetHz = [10, 90, 10];  % E/R, U/R, Y/R
+idx = zeros(1, 3);
+
+for j = 1:3
+    [~, idx(j)] = min(abs(F - targetHz(j)));
+
+    for k = 1:2
+        h = H(idx(j), j, k);
+        fprintf('%s | L = %d | %.2f Hz | %.2f dB | %.2f deg | coherence %.3f\n', ...
+            char(names(j)), lengths(k), F(idx(j)), ...
+            20*log10(abs(h)), rad2deg(angle(h)), C(idx(j), j, k));
+    end
+end
+
 figure('Name', 'Question 1.3 window comparison', 'Color', 'w', 'Position', [100 100 1200 750]);
 tiledlayout(3, 3, 'TileSpacing', 'compact');
 for row = 1:3
@@ -47,6 +61,10 @@ for row = 1:3
                 label = 'Coherence';
         end
         semilogx(F, values, 'LineWidth', 1);
+        if row == 1 || (row == 2 && j == 3)
+            xline(F(idx(j)), ':k', sprintf('%.2f Hz', F(idx(j))), ...
+                'HandleVisibility', 'off');
+        end
         set(gca, 'FontSize', 10)
         grid on
         xlim([f(1), f(end)])
@@ -62,3 +80,4 @@ for row = 1:3
         end
     end
 end
+
