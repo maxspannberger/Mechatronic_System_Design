@@ -4,10 +4,6 @@ clc
 scriptDir = fileparts(mfilename('fullpath'));
 dataFile = fullfile(scriptDir, "MSD2026_Signals_for_CLSysID.mat");
 signals = load(dataFile);
-if ~isfile(dataFile)
-    dataFile = fullfile(getenv("USERPROFILE"), "Downloads", dataFile);
-end
-signals = load(dataFile);
 
 Ts = 30e-6;
 Fs = 1/Ts;
