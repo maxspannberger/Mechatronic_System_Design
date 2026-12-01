@@ -1,14 +1,13 @@
 clear
 clc
 
-%% Load measurement data
-
 scriptDir = fileparts(mfilename('fullpath'));
 dataFile = fullfile(scriptDir, "MSD2026_Signals_for_CLSysID.mat");
 signals = load(dataFile);
 
 Ts = 30e-6;
 Fs = 1/Ts;
+fprintf('Nyquist frequency: %.2f kHz\n', Fs/2000);
 
 r = signals.r(:);
 
