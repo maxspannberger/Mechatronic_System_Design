@@ -9,6 +9,24 @@ Ts = 30e-6;
 Fs = 1/Ts;
 fprintf('Nyquist frequency: %.2f kHz\n', Fs/2000);
 
+% Sample indices in the supplied recording. The first is based on the
+% transition from the steady sine to the chirp; the others are sweep resets.
+% The last edge starts an incomplete sweep.
+sweepEdges = [73614, 120370, 167229, 214146, 261091, ...
+              308013, 354957, 401726, 448393, 495103];
+assert(sweepEdges(end) <= numel(signals.r) + 1, ...
+    'The recording does not cover the expected chirps.');
+sweepTimes = (sweepEdges - 1) * Ts;
+sweepLengths = diff(sweepEdges);
+analysisRows = sweepEdges(1):sweepEdges(end) - 1;
+sweepEdges = sweepEdges - sweepEdges(1) + 1;
+
+% Use the same samples and remove the DC offsets for every setting.
+for channel = ["r", "e", "u", "y"]
+    samples = signals.(channel)(analysisRows);
+    signals.(channel) = samples - mean(samples);
+end
+
 r = signals.r(:);
 
 outputs = [signals.e(:), ...
@@ -18,25 +36,22 @@ outputs = [signals.e(:), ...
 N = numel(r);
 
 f = logspace(0, 4, 1601).'; % 1 Hz to 10 kHz
+F = f;
 
-lengths = [round(N/2), round(N/8), round(N/9)];
+% Compare the same two length rules on the cropped recording.
+lengths = [round(N/2), round(N/8)];
+windowNames = ["N/2, 50% overlap", "N/8, 50% overlap", "Complete chirps, no overlap"];
 names = ["r to e", "r to u", "r to y"];
-
-% Determine number of window sizes
-nWindows = numel(lengths);
+nWindows = numel(windowNames);
 
 %% Preallocate arrays
 
 H = complex(zeros(numel(f), 3, nWindows));
 Coherence = zeros(size(H));
 
-% Preallocate plant and controller estimates
-P_est = complex(zeros(numel(f), nWindows));
-C_est = complex(zeros(numel(f), nWindows));
+%% Question 1.3: Fixed-length windows on the cropped recording
 
-%% Question 1.3: Estimate closed-loop frequency responses
-
-for k = 1:nWindows
+for k = 1:numel(lengths)
 
     L = lengths(k);
     overlap = floor(L/2);
@@ -49,7 +64,7 @@ for k = 1:nWindows
 
     for j = 1:3
 
-        [H(:,j,k), F] = tfestimate( ...
+        H(:,j,k) = tfestimate( ...
             r, outputs(:,j), window, overlap, f, Fs);
 
         Coherence(:,j,k) = mscohere( ...
@@ -57,15 +72,39 @@ for k = 1:nWindows
 
     end
 
-    %% Question 1.4: Identify plant and controller
-
-    % Plant: P = H_ry / H_ru
-    P_est(:,k) = H(:,3,k) ./ H(:,2,k);
-
-    % Controller: C = H_ru / H_re
-    C_est(:,k) = H(:,2,k) ./ H(:,1,k);
-
 end
+
+%% Question 1.3: One rectangular window per complete chirp
+
+% The chirps differ slightly in length. Evaluate each one on the same
+% frequency grid, then average the spectra before forming the FRFs.
+power = zeros(numel(f), 4);
+crossWithR = complex(zeros(numel(f), 3));
+for sweep = 1:numel(sweepLengths)
+    rows = sweepEdges(sweep):sweepEdges(sweep + 1) - 1;
+    L = sweepLengths(sweep);
+    samples = [r(rows), outputs(rows,:)];
+
+    % Rectangular window: every sample has weight one. Divide the
+    % Fourier coefficients by sqrt(L) to normalize the window energy.
+    spectrum = goertzel(samples, 1 + f * L / Fs, 1) / sqrt(L);
+    power = power + abs(spectrum).^2;
+    crossWithR = crossWithR + conj(spectrum(:,1)) .* spectrum(:,2:4);
+end
+
+% The common factor 1/number of sweeps cancels in both ratios.
+H(:,:,end) = crossWithR ./ power(:,1);
+Coherence(:,:,end) = abs(crossWithR).^2 ./ (power(:,1) .* power(:,2:4));
+
+fprintf(['Complete chirps: %d from %.3f to %.3f s, no overlap, ' ...
+         'L=%d-%d samples, Fs/L=%.3f-%.3f Hz\n'], ...
+        numel(sweepLengths), sweepTimes(1), sweepTimes(end), ...
+        min(sweepLengths), max(sweepLengths), Fs/max(sweepLengths), Fs/min(sweepLengths));
+
+%% Question 1.4: Identify plant and controller for all three settings
+
+P_est = reshape(H(:,3,:) ./ H(:,2,:), numel(F), nWindows);
+C_est = reshape(H(:,2,:) ./ H(:,1,:), numel(F), nWindows);
 
 %% Question 1.3: Plot closed-loop responses
 
@@ -118,8 +157,7 @@ for row = 1:3
         end
 
         if row == 1 && j == 1
-            legend(compose("L = %d", lengths), ...
-                   'Location', 'best')
+            legend(windowNames, 'Location', 'best')
         end
 
     end
@@ -147,8 +185,7 @@ xlim([f(1), f(end)])
 ylabel('Magnitude (dB)')
 title('Estimated plant P')
 
-legend(compose("L = %d", lengths), ...
-       'Location', 'best')
+legend(windowNames, 'Location', 'best')
 
 % Plant phase
 nexttile
@@ -161,8 +198,7 @@ xlim([f(1), f(end)])
 xlabel('Frequency (Hz)')
 ylabel('Phase (deg)')
 
-legend(compose("L = %d", lengths), ...
-       'Location', 'best')
+legend(windowNames, 'Location', 'best')
 
 sgtitle('Plant identification');
 
@@ -185,8 +221,7 @@ xlim([f(1), f(end)])
 ylabel('Magnitude (dB)')
 title('Estimated controller C')
 
-legend(compose("L = %d", lengths), ...
-       'Location', 'best')
+legend(windowNames, 'Location', 'best')
 
 % Controller phase
 nexttile
@@ -199,7 +234,6 @@ xlim([f(1), f(end)])
 xlabel('Frequency (Hz)')
 ylabel('Phase (deg)')
 
-legend(compose("L = %d", lengths), ...
-       'Location', 'best')
+legend(windowNames, 'Location', 'best')
 
 sgtitle('Controller identification');
