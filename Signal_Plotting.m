@@ -5,7 +5,7 @@ signal = load("MSD2026_Signals_for_CLSysID.mat");   % struct with fields e, r, u
 dt = 30e-6;                          % sample time [s]
 N  = numel(signal.y);                % 507229 samples
 signal.t = (0:N-1)' * dt;            % column vector, starts at t = 0
-plot_limit=6.5;                        %seconds
+plot_limit=signal.t(end);                        %seconds
 
 % quick check
 figure(1);

@@ -19,22 +19,24 @@ N = numel(r);
 
 f = logspace(0, 4, 1601).'; % 1 Hz to 10 kHz
 
-lengths = [round(N/2), round(N/8)];
-
+lengths = [round(N/2), round(N/8), round(N/9)];
 names = ["r to e", "r to u", "r to y"];
+
+% Determine number of window sizes
+nWindows = numel(lengths);
 
 %% Preallocate arrays
 
-H = complex(zeros(numel(f), 3, 2));
+H = complex(zeros(numel(f), 3, nWindows));
 Coherence = zeros(size(H));
 
 % Preallocate plant and controller estimates
-P_est = complex(zeros(numel(f), 2));
-C_est = complex(zeros(numel(f), 2));
+P_est = complex(zeros(numel(f), nWindows));
+C_est = complex(zeros(numel(f), nWindows));
 
 %% Question 1.3: Estimate closed-loop frequency responses
 
-for k = 1:2
+for k = 1:nWindows
 
     L = lengths(k);
     overlap = floor(L/2);
@@ -79,7 +81,7 @@ for row = 1:3
 
         nexttile
 
-        response = reshape(H(:,j,:), [], 2);
+        response = reshape(H(:,j,:), numel(f), nWindows);
 
         switch row
 
@@ -92,7 +94,7 @@ for row = 1:3
                 label = 'Phase (deg)';
 
             case 3
-                values = reshape(Coherence(:,j,:), [], 2);
+                values = reshape(Coherence(:,j,:), numel(f), nWindows);
                 label = 'Coherence';
 
         end
@@ -163,7 +165,6 @@ legend(compose("L = %d", lengths), ...
        'Location', 'best')
 
 sgtitle('Plant identification');
-
 
 %% Question 1.4: Plot estimated controller
 
