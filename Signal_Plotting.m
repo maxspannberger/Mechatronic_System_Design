@@ -1,58 +1,74 @@
 clear
 clc
-signal = load("MSD2026_Signals_for_CLSysID.mat");   % struct with fields e, r, u, y
+close all
+signal = load("MSD2026_Signals_for_CLSysID.mat");
+
+dt = 30e-6;
+N  = numel(signal.y);
+signal.t = (0:N-1)' * dt;
+plot_limit=6.5;
+
+y_s = smoothdata(signal.y, 'movmean', 15);
+
+y1 = signal.y(1);
+u1 = signal.u(1);
+
+w1 = find(signal.t >= 5.6 & signal.t <= 5.8);
+[y_bw, k] = max(y_s(w1));
+t_bw = signal.t(w1(k));
+[u_bw, k] = max(signal.u(w1));
+tu_bw = signal.t(w1(k));
+
+w2 = find(signal.t >= 6.0 & signal.t <= 6.05);
+[y_res, k] = max(y_s(w2));
+t_res = signal.t(w2(k));
+[u_res, k] = max(signal.u(w2));
+tu_res = signal.t(w2(k));
+
+u1_5x = 5*u1;
+y1_5x_um = 5*10*y1;
+
+fprintf('Initial y:        %.3f V\n', y1);
+fprintf('Initial u:        %.3f V\n', u1);
+fprintf('Bandwidth y:      %.3f V at t = %.3f s\n', y_bw, t_bw);
+fprintf('Bandwidth u:      %.3f V at t = %.3f s\n', u_bw, tu_bw);
+fprintf('Resonance y:      %.3f V at t = %.3f s\n', y_res, t_res);
+fprintf('Resonance u:      %.3f V at t = %.3f s\n', u_res, tu_res);
+fprintf('5x initial u:     %.2f V\n', u1_5x);
+fprintf('5x initial y:     %.1f um\n', y1_5x_um);
 
 dt = 30e-6;                          % sample time [s]
 N  = numel(signal.y);                % 507229 samples
 signal.t = (0:N-1)' * dt;            % column vector, starts at t = 0
 plot_limit=signal.t(end);                        %seconds
 
-% quick check
+
 figure(1);
-subplot(2,1,1);
+subplot(2,1,1)
 plot(signal.t, signal.y); xlabel('t [s]'); ylabel('y [V]');
 xlim([0 plot_limit]);
+ylim([-1 2]);
+hold on;
+plot(0, y1, 'gs', 'MarkerSize', 10, 'LineWidth', 2);
+plot(t_bw, y_bw, 'gs', 'MarkerSize', 10, 'LineWidth', 2);
+plot(t_res, y_res, 'gs', 'MarkerSize', 10, 'LineWidth', 2);
+xline(5.8, 'k--');
 subplot(2,1,2)
 plot(signal.t, signal.r); xlabel('t [s]'); ylabel('r [V]');
 xlim([0 plot_limit]);
+ylim([-1 2]);
 
 figure(2);
-subplot(2,1,1)
-plot(signal.t, (signal.y-signal.r)); xlabel('t [s]'); ylabel('y-r');
+plot(signal.t, signal.u); xlabel('t [s]'); ylabel('u [V]');
 xlim([0 plot_limit]);
+ylim([-2 2]);
+hold on;
+plot(0, u1, 'gs', 'MarkerSize', 10, 'LineWidth', 2);
+plot(tu_bw, u_bw, 'gs', 'MarkerSize', 10, 'LineWidth', 2);
+plot(tu_res, u_res, 'gs', 'MarkerSize', 10, 'LineWidth', 2);
 
-subplot(2,1,2)
-plot(signal.t, (signal.e)); xlabel('t [s]'); ylabel('e');
+figure(3);
+plot(signal.t, signal.e, signal.t, signal.r - signal.y, '--');
+xlabel('t [s]'); ylabel('[V]'); legend('e', 'r - y');
 xlim([0 plot_limit]);
-
-k = floor(plot_limit/dt) + 1;      % index of the last sample with t <= plot_limit
-y_short=signal.y(1:k);             % get the dataset up until the plot limit  
-r_short=signal.r(1:k);             % get the dataset up until the plot limit
-t_short=signal.t(1:k);
-
-y_s = smoothdata(y_short, 'movmean', 15);     % light smoothing against noise
-
-% 1) first sine peak (around t = 0.4 s): search the first second
-w1 = find(t_short <= 1);
-[~, k] = max(y_s(w1));
-i_first = w1(k);
-
-% 2) highest peak of the last sweep: search from t = 5 s onward
-w2 = find(t_short >= 5);
-[~, k] = max(y_s(w2));
-i_last = w2(k);
-
-fprintf('First sine peak:  %.3f at t = %.4f s\n', y_s(i_first), t_short(i_first));
-fprintf('Last sweep peak:  %.3f at t = %.4f s\n', y_s(i_last),  t_short(i_last));
-
-
-% check visually
-figure; plot(t_short, y_short); hold on;
-plot(t_short([i_first i_last]), y_s([i_first i_last]), 'gs', 'MarkerSize', 10, 'LineWidth', 2);
-xlabel('t [s]'); ylabel('y [V]');
-
-resonance_ratio=y_s(i_last)/y_s(i_first);
-
-min_voltage=r_short(1);
-min_amp_voltage=min_voltage*5;
-ratio_min_volt=min_amp_voltage/(-1)*100;
+ylim([-2 2]);
