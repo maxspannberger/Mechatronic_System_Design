@@ -37,6 +37,12 @@ fprintf('Resonance u:      %.3f V at t = %.3f s\n', u_res, tu_res);
 fprintf('5x initial u:     %.2f V\n', u1_5x);
 fprintf('5x initial y:     %.1f um\n', y1_5x_um);
 
+dt = 30e-6;                          % sample time [s]
+N  = numel(signal.y);                % 507229 samples
+signal.t = (0:N-1)' * dt;            % column vector, starts at t = 0
+plot_limit=signal.t(end);                        %seconds
+
+
 figure(1);
 subplot(2,1,1)
 plot(signal.t, signal.y); xlabel('t [s]'); ylabel('y [V]');

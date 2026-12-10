@@ -10,24 +10,28 @@
 
 data = [signals.r(:), signals.e(:), signals.u(:), signals.y(:)];
 
-for k = 1:numel(lengths)
-    L = lengths(k);
-    step = L - floor(L/2);
-    starts = 1:step:(size(data, 1) - L + 1);
-    t = (0:L-1)*Ts;
+for k = 1:numel(windowNames)
+    if k <= numel(lengths)
+        L = lengths(k);
+        step = L - floor(L/2);
+        starts = 1:step:(size(data,1) - L + 1);
+        stops = starts + L - 1;
+    else
+        starts = sweepEdges(1:end-1);
+        stops = sweepEdges(2:end) - 1;
+    end
 
-    fprintf('\nWindow length: %d samples\n', L);
-
+    fprintf('\n%s\n', windowNames(k));
     for targetHz = [5, 100, 800]
         [~, i] = min(abs(F - targetHz));
-        kernel = exp(-1i*2*pi*F(i)*t);
-        X = complex(zeros(numel(starts), 4));
+        X = complex(zeros(numel(starts),4));
 
         for segment = 1:numel(starts)
-            rows = starts(segment) + (0:L-1);
-            X(segment,:) = kernel * data(rows,:);
+            rows = starts(segment):stops(segment);
+            tSegment = (0:numel(rows)-1) * Ts;
+            kernel = exp(-1i*2*pi*F(i)*tSegment);
+            X(segment,:) = (kernel * data(rows,:)) / sqrt(numel(rows));
         end
-
         % Cross-spectra with r, in the order e, u, y.
         crossWithR = sum(conj(X(:,1)).*X(:,2:4), 1);
 
