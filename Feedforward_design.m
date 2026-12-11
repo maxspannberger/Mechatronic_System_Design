@@ -32,7 +32,81 @@ assert(isstable(F) && isproper(F), 'The feedforward model must be stable and pro
 fprintf('Feedforward: %d low-pass poles at %.0f Hz, DC gain %.4f V/V.\n', ...
     filterOrder, poleFrequencyHz, dcgain(F));
 
-%% 2. Build both Figure 2 models with inputs r, d, n and output y
+%% 2. Show the poles and zeros of F
+figure('Name', 'Q2.4 Feedforward pole-zero map');
+pzmap(F);
+grid on;
+% The added poles share one location and appear as a single marker.
+title(sprintf('Feedforward pole-zero map: %d added poles at %.2f s^{-1}', ...
+    filterOrder, -wPole));
+
+%% 3. Compare the candidate pole frequencies for the report
+% For the nominal plant, PF = exp(-tau*s)*Q. The common sensitivity
+% factor cancels from the error ratio, so this comparison uses |1-PF|.
+checkFrequencies = [25; 50];
+candidatePoleHz = unique([120, 150, 200, poleFrequencyHz]);
+tuningFrequencyHz = unique([linspace(0, 75, 751), checkFrequencies.']).';
+delayResponse = exp(-2i*pi*tuningFrequencyHz*P.InputDelay);
+candidateFilters = (1 + 1i*tuningFrequencyHz./candidatePoleHz).^(-filterOrder);
+candidateErrorRatio = abs(1 - delayResponse.*candidateFilters);
+
+[~, checkRows] = ismember(checkFrequencies, tuningFrequencyHz);
+disp(table(candidatePoleHz.', candidateErrorRatio(checkRows(1),:).', ...
+    candidateErrorRatio(checkRows(2),:).', ...
+    'VariableNames', {'PoleFrequency_Hz', 'ErrorRatio_25_Hz', 'ErrorRatio_50_Hz'}));
+
+figure('Name', 'Q2.4 Filter pole frequency comparison');
+tuningCurves = plot(tuningFrequencyHz, candidateErrorRatio, 'LineWidth', 1.5);
+tuningCurves(candidatePoleHz == poleFrequencyHz).LineWidth = 2.3;
+hold on;
+xline(checkFrequencies(1), ':', '25 Hz');
+xline(checkFrequencies(2), ':', '50 Hz');
+yline(1, '--', 'Equal error');
+grid on;
+xlim([0, tuningFrequencyHz(end)]);
+xlabel('Reference excitation frequency (Hz)');
+ylabel('Error ratio A(f)');
+legend(tuningCurves, compose('%g Hz per pole', candidatePoleHz), ...
+    'Location', 'southeast');
+hold off;
+
+%% 4. Add the low-pass poles one at a time
+% For n identical poles, F_n = (wPole/(s+wPole))^n / P0. Evaluate these
+% expressions in frequency only because the first three stages are improper.
+addedPoleCounts = 0:filterOrder;
+stageLabels = compose('%d added poles', addedPoleCounts);
+stageLabels(1) = "Raw inverse";
+stageLabels(2) = "1 added pole";
+stageFrequencyHz = logspace(0, 5, 6000).';
+stagePlant = reshape(freqresp(P0, 2*pi*stageFrequencyHz), [], 1);
+stageResponse = (1 + 1i*stageFrequencyHz/poleFrequencyHz).^(-addedPoleCounts) ./ stagePlant;
+
+% Each pole also adds phase lag. Compare the resulting nominal tracking
+% error ratios using the same delay and reference frequencies as above.
+stageFilters = (1 + 1i*tuningFrequencyHz/poleFrequencyHz).^(-addedPoleCounts);
+stageErrorRatio = abs(1 - delayResponse.*stageFilters);
+
+figure('Name', 'Q2.4 Filter progression');
+tiledlayout(2, 1);
+nexttile;
+stageCurves = semilogx(stageFrequencyHz, 20*log10(abs(stageResponse)), 'LineWidth', 1.3);
+stageCurves(end).LineWidth = 2.2;
+xline(poleFrequencyHz, ':', 'Filter pole frequency');
+grid on;
+ylabel('|F_n| (dB)');
+xlabel('Frequency (Hz)');
+legend(stageCurves, stageLabels, 'Location', 'best');
+nexttile;
+stageErrorCurves = plot(tuningFrequencyHz, stageErrorRatio, 'LineWidth', 1.3);
+stageErrorCurves(end).LineWidth = 2.2;
+xline(checkFrequencies(1), ':', '25 Hz');
+xline(checkFrequencies(2), ':', '50 Hz');
+yline(1, '--', 'Equal error');
+grid on;
+xlabel('Reference excitation frequency (Hz)');
+ylabel('Error ratio A(f)');
+
+%% 5. Build both Figure 2 models with inputs r, d, n and output y
 % State-space interconnections retain the delay inside the feedback loop.
 plantBlock = ss(P);
 plantBlock.InputName = 'v';
@@ -54,10 +128,9 @@ feedbackWithFF = connect(plantBlock, controllerBlock, feedforwardBlock, ...
 % Each model contains the three transfer paths. In the Command Window,
 % use feedbackWithFF('y','d'), for example, to inspect Y/D.
 
-%% 3. Compare tracking and check the measurement-noise gain
+%% 6. Compare tracking and check the measurement-noise gain
 % Sample more densely around the supplied plant's flexible modes, where
 % a coarse logarithmic grid can miss a peak in the closed-loop gain.
-checkFrequencies = [25; 50];
 frequencyHz = unique([logspace(-1, 5, 34000), checkFrequencies.', ...
     linspace(2400, 4900, 2400)/(2*pi), linspace(12000, 18500, 5000)/(2*pi)]).';
 w = 2*pi*frequencyHz;
@@ -106,7 +179,7 @@ grid on;
 xlabel('Frequency (Hz)');
 ylabel('|Y/N| (V/V)');
 
-%% 4. Simulate the same 0-to-10 V command through both structures
+%% 7. Simulate the same 0-to-10 V command through both structures
 % The 20 ms motion is a smooth example for Q2.5. Hold 0 V for 5 ms, use
 % a raised cosine with zero slope at both ends, then hold at 10 V.
 % A 10 us time step also resolves the supplied plant delay with 22 samples.
