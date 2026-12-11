@@ -5,11 +5,11 @@ P = S.G;
 %%P.InputDelay=0;
 %% Controller: PI + notch on the 490 Hz resonance + notch on the 13.5k rad/s resonance
 s  = tf('s');
-Kp = 1.4;  wi = 1000;                       % PI: Kp*(1 + wi/s)
-wn = 3075; zz = 0.06; zp = 0.55;            % notch 1 (rad/s, zeros damping, poles damping)
+Kp = 2.2;  wi = 1000;                       % PI: Kp*(1 + wi/s)
+wn = 3040; zz = 0.1; zp = 1.3;            % notch 1 (rad/s, zeros damping, poles damping)
 Cn = (s^2 + 2*zz*wn*s + wn^2) / (s^2 + 2*zp*wn*s + wn^2);
 
-wn2 = 13471; zz2 = 0.03; zp2 = 0.15;        % notch 2 on the second resonance (depth = zz2/zp2 = -14 dB)
+wn2 = 13471; zz2 = 0.08; zp2 = 0.65;        % notch 2 on the second resonance (depth = zz2/zp2 = -14 dB)
 Cn2 = (s^2 + 2*zz2*wn2*s + wn2^2) / (s^2 + 2*zp2*wn2*s + wn2^2);
 
 C  = Kp*(1 + wi/s)*Cn*Cn2;
@@ -39,8 +39,8 @@ pk1_dB = 20*log10(max(abs(Lw(band1))));
 pk2_dB = 20*log10(max(abs(Lw(band2))));
 fprintf('Peak |L| near 13.5k rad/s = %.1f dB (margin %.1f dB)\n', pk1_dB, -pk1_dB);
 fprintf('Peak |L| near 17.2k rad/s = %.1f dB (margin %.1f dB)\n', pk2_dB, -pk2_dB);
-%% Bandwidth (last frequency where |T| >= -3 dB)
-above = abs(Tw) >= 10^(-3/20);
+%% Bandwidth (last frequency where L>0 [dB])
+above = 20*log10(Lw) >= 0;
 bw    = w(find(above, 1, 'last'));
 fprintf('Bandwidth = %.0f rad/s (%.0f Hz)\n', bw, bw/(2*pi));
 %% Requirement check
