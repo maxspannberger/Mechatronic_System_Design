@@ -1,5 +1,6 @@
 clear
 clc
+close all
 
 scriptDir = fileparts(mfilename('fullpath'));
 dataFile = fullfile(scriptDir, "MSD2026_Signals_for_CLSysID.mat");

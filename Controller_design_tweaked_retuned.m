@@ -3,7 +3,7 @@
 clear; clc; close all
 
 %% Select a tuning, or edit its row below
-designMode = "Q2.2";  % "original", "Q2.2", or "Q2.5"
+designMode = "Q2.5";  % "original", "Q2.2", or "Q2.5"
 designs = ["original"; "Q2.2"; "Q2.5"];
 % Rows match designs above. Frequencies are in rad/s.
 %           Kp     wi    wn     zz     zp     wn2    zz2     zp2
