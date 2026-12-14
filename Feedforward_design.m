@@ -1,11 +1,15 @@
 %% Q2.4 Feedforward design for the supplied plant
 % Run with your chosen Q2.2 controller in the workspace as C. Keep C fixed
 % in both diagrams so the comparison isolates the effect of feedforward.
+% Controller_design_tweaked_retuned runs this comparison and exports the
+% report plots when the hand-tuned "original" mode is selected.
 assert(exist('C', 'var') == 1, 'Define the feedback controller C from Q2.2 first.');
 assert(issiso(C) && C.Ts == 0, 'C must be a continuous-time SISO controller.');
-plantFile = fullfile(fileparts(mfilename('fullpath')), 'MSD2026_Plant_tf.mat');
+scriptFolder = fileparts(mfilename('fullpath'));
+plantFile = fullfile(scriptFolder, 'MSD2026_Plant_tf.mat');
 plantData = load(plantFile, 'G');
 P = plantData.G;
+commandRise = 20e-3; % Chosen rise duration for the raised-cosine test input.
 
 %% 1. Construct F = Q/P0
 % Invert the rational plant only because inverting its 0.22 ms delay
@@ -43,9 +47,10 @@ title(sprintf('Feedforward pole-zero map: %d added poles at %.2f s^{-1}', ...
 %% 3. Compare the candidate pole frequencies for the report
 % For the nominal plant, PF = exp(-tau*s)*Q. The common sensitivity
 % factor cancels from the error ratio, so this comparison uses |1-PF|.
-checkFrequencies = [25; 50];
+checkFrequencies = [1; 2]/(2*commandRise);
 candidatePoleHz = unique([120, 150, 200, poleFrequencyHz]);
-tuningFrequencyHz = unique([linspace(0, 75, 751), checkFrequencies.']).';
+tuningFrequencyHz = unique([linspace(0, 1.5*checkFrequencies(end), 751), ...
+    checkFrequencies.']).';
 delayResponse = exp(-2i*pi*tuningFrequencyHz*P.InputDelay);
 candidateFilters = (1 + 1i*tuningFrequencyHz./candidatePoleHz).^(-filterOrder);
 candidateErrorRatio = abs(1 - delayResponse.*candidateFilters);
@@ -55,26 +60,30 @@ disp(table(candidatePoleHz.', candidateErrorRatio(checkRows(1),:).', ...
     candidateErrorRatio(checkRows(2),:).', ...
     'VariableNames', {'PoleFrequency_Hz', 'ErrorRatio_25_Hz', 'ErrorRatio_50_Hz'}));
 
-figure('Name', 'Q2.4 Filter pole frequency comparison');
-tuningCurves = plot(tuningFrequencyHz, candidateErrorRatio, 'LineWidth', 1.5);
+tuningFigure = figure('Name', 'Q2.4 Filter pole frequency comparison', ...
+    'Color', 'w', 'Position', [100 100 700 390]);
+tuningAxes = axes(tuningFigure);
+tuningCurves = plot(tuningAxes, tuningFrequencyHz, candidateErrorRatio, 'LineWidth', 1.5);
+tuningAxes.FontSize = 16;
+tuningCurves(candidatePoleHz == 150).LineStyle = '--';
 tuningCurves(candidatePoleHz == poleFrequencyHz).LineWidth = 2.3;
 hold on;
-xline(checkFrequencies(1), ':', '25 Hz');
-xline(checkFrequencies(2), ':', '50 Hz');
-yline(1, '--', 'Equal error');
+xline(checkFrequencies, ':');
+yline(1, '--');
 grid on;
 xlim([0, tuningFrequencyHz(end)]);
+xticks(unique([0, 10, 40, 60, tuningFrequencyHz(end), checkFrequencies.']));
 xlabel('Reference excitation frequency (Hz)');
 ylabel('Error ratio A(f)');
 legend(tuningCurves, compose('%g Hz per pole', candidatePoleHz), ...
-    'Location', 'southeast');
+    'Location', 'southeast', 'FontSize', 16);
 hold off;
 
 %% 4. Add the low-pass poles one at a time
-% For n identical poles, F_n = (wPole/(s+wPole))^n / P0. Evaluate these
-% expressions in frequency only because the first three stages are improper.
+% For n identical poles, F_n = (wPole/(s+wPole))^n / P0. Evaluate the
+% progression in frequency only. The stages with 0--2 added poles are improper.
 addedPoleCounts = 0:filterOrder;
-stageLabels = compose('%d added poles', addedPoleCounts);
+stageLabels = compose("%d added poles", addedPoleCounts);
 stageLabels(1) = "Raw inverse";
 stageLabels(2) = "1 added pole";
 stageFrequencyHz = logspace(0, 5, 6000).';
@@ -99,8 +108,8 @@ legend(stageCurves, stageLabels, 'Location', 'best');
 nexttile;
 stageErrorCurves = plot(tuningFrequencyHz, stageErrorRatio, 'LineWidth', 1.3);
 stageErrorCurves(end).LineWidth = 2.2;
-xline(checkFrequencies(1), ':', '25 Hz');
-xline(checkFrequencies(2), ':', '50 Hz');
+xline(checkFrequencies(1), ':', sprintf('%g Hz', checkFrequencies(1)));
+xline(checkFrequencies(2), ':', sprintf('%g Hz', checkFrequencies(2)));
 yline(1, '--', 'Equal error');
 grid on;
 xlabel('Reference excitation frequency (Hz)');
@@ -180,12 +189,11 @@ xlabel('Frequency (Hz)');
 ylabel('|Y/N| (V/V)');
 
 %% 7. Simulate the same 0-to-10 V command through both structures
-% The 20 ms motion is a smooth example for Q2.5. Hold 0 V for 5 ms, use
-% a raised cosine with zero slope at both ends, then hold at 10 V.
+% For this comparison, choose a 5 ms hold at 0 V, a raised-cosine rise
+% with zero slope at both ends, and a final hold at 10 V.
 % A 10 us time step also resolves the supplied plant delay with 22 samples.
 t = (0:10e-6:0.12).';
 commandStart = 5e-3;
-commandRise = 20e-3;
 riseFraction = min(max((t - commandStart)/commandRise, 0), 1);
 reference = 5*(1 - cos(pi*riseFraction));
 
@@ -196,8 +204,10 @@ trackingErrorFeedback = reference - outputFeedback;
 trackingErrorWithFF = reference - outputWithFF;
 feedforwardVoltage = lsim(F, reference, t);
 feedforwardLimit = 30;
+peakFeedbackError = max(abs(trackingErrorFeedback));
+peakFeedforwardError = max(abs(trackingErrorWithFF));
 fprintf('Peak |r-y| for this move: %.4f V (feedback), %.4f V (with feedforward).\n', ...
-    max(abs(trackingErrorFeedback)), max(abs(trackingErrorWithFF)));
+    peakFeedbackError, peakFeedforwardError);
 fprintf('Peak f for the %.0f ms raised-cosine rise: %.3f V (limit %.0f V).\n', ...
     1e3*commandRise, max(feedforwardVoltage), feedforwardLimit);
 
@@ -221,3 +231,28 @@ yline(feedforwardLimit, '--', 'Q2.5 limit');
 grid on;
 xlabel('Time (ms)');
 ylabel('Feedforward f (V)');
+
+if exist('exportQ24ReportFigures', 'var') && exportQ24ReportFigures
+    outputFolder = fullfile(scriptFolder, 'output', 'pdf');
+    if ~isfolder(outputFolder)
+        mkdir(outputFolder);
+    end
+    exportgraphics(tuningFigure, fullfile(outputFolder, 'q24-pole-selection.pdf'), ...
+        'ContentType', 'vector');
+
+    % Show the move and recovery at a readable scale in the report.
+    trackingFigure = figure('Name', 'Q2.4 Tracking error comparison', ...
+        'Color', 'w', 'Position', [100 100 700 390]);
+    reportAxes = axes(trackingFigure);
+    plot(reportAxes, timeMs, trackingErrorFeedback, '-', ...
+        timeMs, trackingErrorWithFF, '--', 'LineWidth', 1.5);
+    reportAxes.FontSize = 16;
+    grid(reportAxes, 'on');
+    xlabel(reportAxes, 'Time (ms)');
+    ylabel(reportAxes, 'r - y (V)');
+    xlim(reportAxes, [0, 1e3*(commandStart + commandRise + 0.015)]);
+    legend(reportAxes, 'Feedback only', 'Feedback + feedforward', ...
+        'Location', 'best', 'FontSize', 16);
+    exportgraphics(trackingFigure, fullfile(outputFolder, 'q24-tracking-error.pdf'), ...
+        'ContentType', 'vector');
+end
