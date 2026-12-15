@@ -4,13 +4,13 @@
 clear; clc; close all
 
 %% Select a tuning, or edit its row below
-designMode = "original";  % Hand tuning. "Q2.2" and "Q2.5" select the numerical retunes.
+designMode = "Q2.5";  % Hand tuning. "Q2.2" and "Q2.5" select the numerical retunes.
 designs = ["original"; "Q2.2"; "Q2.5"];
 % Rows match designs above. Frequencies are in rad/s.
 %           Kp     wi    wn     zz     zp     wn2    zz2     zp2
 settings = [2.65   1000  3040   0.100  1.300  13471  0.0500  0.4000;
-            5.98    134  3115   0.059  1.790  13475  0.0172  0.1280;
-            3.60    114  3089   0.111  1.994  13527  0.0262  0.1263];
+            5.392031  100  3085.663936  0.135010  2  13475.040393  0.014236  0.1;
+            4.3485  100  3116.7  0.07567  2  13480.45  0.021917  0.1];
 selected = find(designs == designMode, 1);
 assert(~isempty(selected), 'Set designMode to "original", "Q2.2", or "Q2.5".');
 
