@@ -3,11 +3,11 @@
 clear; clc; close all
 
 %% Select a tuning, or edit its row below
-designMode = "Q2.5";  % "original", "Q2.2", or "Q2.5"
+designMode = "original";  % "original", "Q2.2", or "Q2.5"
 designs = ["original"; "Q2.2"; "Q2.5"];
 % Rows match designs above. Frequencies are in rad/s.
 %           Kp     wi    wn     zz     zp     wn2    zz2     zp2
-settings = [2.20   1000  3040   0.100  1.300  13471  0.0800  0.6500;
+settings = [2.65   1000  3040   0.100  1.300  13471  0.0800  0.6500;
             5.98    134  3115   0.059  1.790  13475  0.0172  0.1280;
             3.60    114  3089   0.111  1.994  13527  0.0262  0.1263];
 selected = find(designs == designMode, 1);
@@ -28,7 +28,7 @@ distanceLimit = 10^(-marginLimit_dB/20);
 
 for k = 1:numel(designs)
     x = settings(k, :);
-    controllers{k} = x(1)*(1 + x(2)/s)*notch(x(3), x(4), x(5))*notch(x(6), x(7), x(8));
+    controllers{k} = x(1)*(1 + x(2)/s); %*notch(x(3), x(4), x(5))*notch(x(6), x(7), x(8));
     loops{k} = P*controllers{k};
     [metrics(k, 1), loopResponses(k, :)] = loopMetrics(loops{k}, hz); %#ok<SAGROW>
 end

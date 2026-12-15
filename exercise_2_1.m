@@ -16,9 +16,15 @@ opts.PhaseWrapping = 'off';
 opts.Grid = 'on';
 
 figure(1);
-bodeplot(P0, 'r--', P, 'b', w, opts);
+h=bodeplot(P0, 'r--', P, 'b', w, opts);
 legend('without delay', 'with input delay');
 title('Design plant P(s)');
+
+ax = getaxes(h);                        % ax(1) = magnitude axes, ax(2) = phase axes
+
+ax(1).XTickLabelMode = 'auto';          % show tick labels on the top axes
+ax(1).XLabel.String  = 'Frequency (Hz)';
+ax(1).XLabel.Visible = 'on';
 
 p = pole(P0);
 z = zero(P0);
