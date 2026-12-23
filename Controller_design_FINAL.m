@@ -5,10 +5,12 @@ clear; clc; close all
 
 %% Select a tuning, or edit its row below
 designMode = "Q2.5";  % Hand tuning. "Q2.2" and "Q2.5" select the numerical retunes.
-designs = ["original"; "Q2.2"; "Q2.5"];
+designs = ["original"; "Q2.2"; "Q2.5"; "PythonQ2.2"; "PythonQ2.5"];
 % Rows match designs above. Frequencies are in rad/s.
 %           Kp     wi    wn     zz     zp     wn2    zz2     zp2
 settings = [2.65   1000  3040   0.100  1.300  13471  0.0500  0.4000;
+            5.7099839779871777 106.1583273589906 3134.3220583315792 0.12185860398065301 1.957233216334072 13441.001719210233 0.013528971734101065 0.1209868536636845;
+            4.203265433257237  105.17679648570019  3122.050777695991  0.080880977390018  1.973974874220952  13553.836929211788  0.022247921579362  0.108373535001032;
             5.392031  100  3085.663936  0.135010  2  13475.040393  0.014236  0.1;
             4.3485  100  3116.7  0.07567  2  13480.45  0.021917  0.1];
 selected = find(designs == designMode, 1);
