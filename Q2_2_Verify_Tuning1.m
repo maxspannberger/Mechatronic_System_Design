@@ -6,7 +6,7 @@ function [result, C] = Q2_2_Verify_Tuning1(P, gains, designMode)
 %   Use designMode = "Q2.5" for the additional peak noise gain limit.
 
     if nargin < 3
-        designMode = "Q2.2";
+        designMode = "Q2.5";
     end
     designMode = string(designMode);
     assert(isscalar(designMode) && any(designMode == ["Q2.2", "Q2.5"]), ...

@@ -1,6 +1,6 @@
 %% Tune the Q2.2 PI + two-notch controller by differential evolution
 % Run with MSD2026_Plant_tf.mat and Q2_2_Verify_Tuning.m in the same folder.
-% This is a MATLAB implementation of the two-notch Q2.2 Python search.
+% Based on the two-notch Q2.2 Python search, with a hard second-mode limit.
 % MATLAB's random stream can produce different winners from NumPy's.
 
 plantFile = fullfile(fileparts(mfilename('fullpath')), 'MSD2026_Plant_tf.mat');
@@ -20,14 +20,15 @@ function [gains, result, C] = runDifferentialEvolution(P)
     rngState = rng;
     restoreRandomState = onCleanup(@() rng(rngState));
 
+    modeLimit_dB = -6;
     modeEdges = [12000, 15000]/(2*pi);
     hz = unique([logspace(-1, log10(20000), 2100), 330:720, 2080:2230, ...
-        330:0.5:999.5, 1909:2:2387]);
+        330:0.5:999.5, modeEdges(1):0.5:modeEdges(2), modeEdges(2)]);
     s = 2i*pi*hz;
     plantResponse = reshape(freqresp(P, 2*pi*hz), 1, []);
-    modeBand = hz > modeEdges(1) & hz < modeEdges(2);
+    modeBand = hz >= modeEdges(1) & hz <= modeEdges(2);
     evaluate = @(population) screenPopulation(lower + population.*span, ...
-        s, hz, plantResponse, modeBand);
+        s, hz, plantResponse, modeBand, modeLimit_dB);
 
     gains = [];
     result = table();
@@ -37,8 +38,18 @@ function [gains, result, C] = runDifferentialEvolution(P)
         rng(seed, 'twister');
         population = rand(populationSize, dimensions);
         population(1, :) = (original - lower)./span;
-        [violation, bandwidth] = evaluate(population);
+        [violation, bandwidth, modePass] = evaluate(population);
+        % Start with a population that already satisfies the hard limit.
+        for attempt = 1:100
+            if all(modePass)
+                break
+            end
+            population(~modePass, :) = rand(nnz(~modePass), dimensions);
+            [violation, bandwidth, modePass] = evaluate(population);
+        end
+        assert(all(modePass), 'Could not initialize a population within the second-mode limit.');
         fprintf('\nSeed %d\n', seed);
+        rejectedForMode = 0;
 
         for generation = 1:generations
             % For each member, choose three distinct other members.
@@ -56,11 +67,12 @@ function [gains, result, C] = runDifferentialEvolution(P)
             mix(forced) = true;
             trial = population;
             trial(mix) = mutant(mix);
-            [trialViolation, trialBandwidth] = evaluate(trial);
+            [trialViolation, trialBandwidth, trialModePass] = evaluate(trial);
 
-            % Feasibility comes first. Within a tie, prefer wider bandwidth.
-            keep = trialViolation < violation ...
-                | (trialViolation == violation & trialBandwidth > bandwidth);
+            % Reject any trial over the second-mode limit before ranking it.
+            rejectedForMode = rejectedForMode + nnz(~trialModePass);
+            keep = trialModePass & (trialViolation < violation ...
+                | (trialViolation == violation & trialBandwidth > bandwidth));
             population(keep, :) = trial(keep, :);
             violation(keep) = trialViolation(keep);
             bandwidth(keep) = trialBandwidth(keep);
@@ -69,6 +81,8 @@ function [gains, result, C] = runDifferentialEvolution(P)
                     max(bandwidth(violation == 0)));
             end
         end
+        fprintf('  Rejected %d trials above the %.0f dB second-mode limit.\n', ...
+            rejectedForMode, modeLimit_dB);
 
         qualified = find(violation == 0);
         [~, order] = sort(bandwidth(qualified), 'descend');
@@ -119,7 +133,7 @@ function [gains, result, C] = verifyFinalists(P, candidates)
     end
 end
 
-function [violation, bandwidth] = screenPopulation(x, s, hz, P, modeBand)
+function [violation, bandwidth, modePass] = screenPopulation(x, s, hz, P, modeBand, modeLimit_dB)
     loop = P.*x(:, 1).*(1 + x(:, 2)./s);
     for k = [3, 6]
         q = s./x(:, k);
@@ -152,10 +166,9 @@ function [violation, bandwidth] = screenPopulation(x, s, hz, P, modeBand)
     bandwidth(~isfinite(bandwidth)) = 0;
 
     peakS = 1./min(distance, [], 2);
-    modePeak_dB = 20*log10(max(gain(:, modeBand), [], 2));
+    modePass = max(gain(:, modeBand), [], 2) <= 10^(modeLimit_dB/20);
     violation = max(0, (6.05 - gm)/6) + max(0, (30.5 - pm)/30) ...
-        + max(0, (peakS - 1.988)/0.5) + (count ~= 1) + (bandwidth == 0) ...
-        + max(0, (modePeak_dB + 6)/6);
+        + max(0, (peakS - 1.988)/0.5) + (count ~= 1) + (bandwidth == 0);
 end
 
 function [row, left, col, fraction] = bracketCrossings(y, level)
