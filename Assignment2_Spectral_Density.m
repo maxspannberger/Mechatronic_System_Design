@@ -112,6 +112,7 @@ end
 set(gca, 'XScale', 'log'); grid on; box on
 xlim([f(1) f(end)])
 ylim([0 1.15*CPS_tot(end)])
+title("CPS Errors")
 xlabel('Frequency [Hz]')
 ylabel('Cumulative power of error [\mum^2]')
 legend('total', 'process disturbance', 'sensor noise', 'Location', 'northwest')
