@@ -68,51 +68,34 @@ ylabel("Power/Frequency (dB/Hz)")
 %CPS=cumtrapz(freq, PSD_total);
 
 
-%% Total PSD on output
-f = freq1(2:end).';  w = 2*pi*f;          % skip 0 Hz
-Pf = squeeze(freqresp(P, w));             % includes the delay
-Cf = squeeze(freqresp(C1, w));
+%% PSD of the measured output y
+f = reshape(freq1(2:end), [], 1);           % skip 0 Hz
+w = 2*pi*f;
+Pf = reshape(freqresp(P, w), [], 1);        % includes the delay
+Cf = reshape(freqresp(C1, w), [], 1);
 Sens = 1./(1 + Pf.*Cf);
-PSD_PD = abs(Pf.*Sens).^2  .* reshape(psdx1(2:end), [], 1);
-PSD_SN = abs(1 - Sens).^2  .* reshape(psdx2(2:end), [], 1);
-PSD_PD = PSD_PD(:);  PSD_SN = PSD_SN(:);
-PSD_total = PSD_PD + PSD_SN;
-figure;
-plot(f,PSD_total)
-grid on
-title("Total Output Power Spectral Density")
-xlabel("Frequency (Hz)")
-ylabel("Power/Frequency (dB/Hz)")
-%% Cumulative power spectrum
-CPS = cumtrapz(f, PSD_total);
-figure; semilogx(f, CPS); grid on
-title("Total Output Cummulative Power Spectrum")
-xlabel("Frequency (Hz)"); ylabel("Cumulative power (\mum^2)")
-%% RMS values
-rms_d    = sqrt(mean(proc_dist(:).^2))
-rms_n    = sqrt(mean(sens_noise(:).^2))
-rms_e_PD = sqrt(trapz(f, PSD_PD))
-rms_e_SN = sqrt(trapz(f, PSD_SN))
-rms_e    = sqrt(CPS(end))
 
-%% Cumulative power spectrum per disturbance
-CPS_PD  = cumtrapz(f, PSD_PD);
-CPS_SN  = cumtrapz(f, PSD_SN);
-CPS_tot = cumtrapz(f, PSD_PD + PSD_SN);
+PSD_PD = abs(Pf.*Sens).^2 .* reshape(psdx1(2:end), [], 1);   % d -> y
+PSD_SN = abs(Sens).^2     .* reshape(psdx2(2:end), [], 1);   % n -> y
 
-curves = [CPS_tot, CPS_PD, CPS_SN];
-colors = {'k', 'r', [0 0.6 0]};
+%% CPS and RMS contributions
+CPS = cumtrapz(f, [PSD_PD + PSD_SN, PSD_PD, PSD_SN]);   % um^2
+rms_vals = sqrt(CPS(end,:))                             % total, d, n [um]
 
 figure; hold on
+colors = {'k', 'r', [0 0.6 0]};
 for k = 1:3
-    plot(f, curves(:,k), 'Color', colors{k}, 'LineWidth', 1.2)
-    text(f(end), curves(end,k), sprintf('%.2f \\mum', sqrt(curves(end,k))), ...
+    plot(f, CPS(:,k), 'Color', colors{k}, 'LineWidth', 1.2)
+    text(f(end), CPS(end,k), sprintf('%.2f \\mum', rms_vals(k)), ...
         'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom')
 end
 set(gca, 'XScale', 'log'); grid on; box on
-xlim([f(1) f(end)])
-ylim([0 1.15*CPS_tot(end)])
-title("CPS Errors")
-xlabel('Frequency [Hz]')
-ylabel('Cumulative power of error [\mum^2]')
-legend('total', 'process disturbance', 'sensor noise', 'Location', 'northwest')
+xlim([f(1) f(end)]); ylim([0 1.15*CPS(end,1)])
+xlabel('Frequency [Hz]'); ylabel('CPS of measured error [\mum^2]')
+legend('total', 'process disturbance d', 'sensor noise n', ...
+    'Location', 'northoutside', 'Orientation', 'horizontal')
+
+%% Parseval check of the PSD scaling (each pair should match)
+df = fs/N;
+[sum(psdx1)*df, mean(proc_dist.^2)]
+[sum(psdx2)*df, mean(sens_noise.^2)]
